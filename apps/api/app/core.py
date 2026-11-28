@@ -14,6 +14,10 @@ SECRET = os.getenv("AUTH_SECRET", "dev-secret-change-me")  # firma de los tokens
 ENV = os.getenv("ENV", "prod")
 if ENV != "dev" and SECRET == "dev-secret-change-me":
     raise RuntimeError("Define AUTH_SECRET como secreto aleatorio antes de ejecutar fuera de ENV=dev")
+if ENV != "dev" and not os.getenv("API_SHARED_SECRET"):
+    raise RuntimeError("Define API_SHARED_SECRET antes de ejecutar fuera de ENV=dev")
+if ENV != "dev" and not all(os.getenv(k) for k in ("PILOT_EMAIL", "PILOT_PASSWORD_HASH")):
+    raise RuntimeError("Define PILOT_EMAIL y PILOT_PASSWORD_HASH antes de ejecutar fuera de ENV=dev")
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 

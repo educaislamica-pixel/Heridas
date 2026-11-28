@@ -1,5 +1,5 @@
-import datetime as dt, io, uuid, mimetypes
-from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
+import datetime as dt, io, uuid, os, hmac, hashlib, time
+from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, Request, Body
 from PIL import Image, ImageOps
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -7,6 +7,8 @@ from . import models as m, schemas as s, storage, ai, reports
 from .core import get_db, current_user, make_token, ENV
 
 r = APIRouter(prefix="/api/v1")
+_login_failures: dict[str, list[float]] = {}
+AI_ENABLED = os.getenv("AI_ENABLED", "false").strip().lower() == "true"
 
 def audit(db, user, action, entity, entity_id):
     db.add(m.AuditLog(user_id=user["sub"], action=action, entity=entity, entity_id=entity_id))
@@ -43,6 +45,43 @@ def dev_login(email: str = "dev@local", db: Session = Depends(get_db)):
         u = m.User(email=email, full_name="Usuario dev", role="nurse")
         db.add(u); db.commit()
     return {"access_token": make_token(u.id, u.role)}
+
+@r.post("/auth/pilot-login")
+def pilot_login(payload: dict = Body(...), request: Request = None, db: Session = Depends(get_db)):
+    email = str(payload.get("email", "")).strip().lower()
+    password = str(payload.get("password", ""))
+    client = request.client.host if request and request.client else "unknown"
+    key = f"{client}:{email}"
+    now = time.time()
+    attempts = [t for t in _login_failures.get(key, []) if now - t < 600]
+    _login_failures[key] = attempts
+    if len(attempts) >= 8:
+        raise HTTPException(429, "Demasiados intentos. Espera 10 minutos.")
+    expected_email = os.getenv("PILOT_EMAIL", "").strip().lower()
+    encoded = os.getenv("PILOT_PASSWORD_HASH", "")
+    valid = False
+    try:
+        scheme, rounds, salt, digest = encoded.split("$")
+        iterations = int(rounds)
+        if scheme != "pbkdf2_sha256" or not 200_000 <= iterations <= 2_000_000:
+            raise ValueError("Formato de hash no permitido")
+        calculated = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), iterations).hex()
+        valid = bool(expected_email and email and hmac.compare_digest(email, expected_email)
+                     and password and hmac.compare_digest(calculated, digest))
+    except (ValueError, TypeError):
+        valid = False
+    if not valid:
+        attempts.append(now)
+        _login_failures[key] = attempts
+        raise HTTPException(401, "Correo o contraseña incorrectos")
+    _login_failures.pop(key, None)
+    u = db.scalar(select(m.User).where(m.User.email == expected_email))
+    if not u:
+        u = m.User(email=expected_email, full_name=os.getenv("PILOT_NAME", "Usuario piloto"), role="nurse")
+        db.add(u); db.commit(); db.refresh(u)
+    if not u.is_active:
+        raise HTTPException(403, "Cuenta desactivada")
+    return {"access_token": make_token(u.id, u.role), "email": u.email}
 
 @r.get("/me")
 def me(user=Depends(current_user)):
@@ -164,10 +203,11 @@ async def upload_photo(wid: str, file: UploadFile = File(...), taken_at: str | N
         img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
     except Exception:
         raise HTTPException(400, "El archivo no es una imagen válida")
-    ct = file.content_type or "application/octet-stream"
+    clean = io.BytesIO(); img.save(clean, "JPEG", quality=92, optimize=True)
+    safe_original = clean.getvalue()
     base = f"{p.id}/{wid}/{uuid.uuid4()}"
-    orig = f"{base}/original{mimetypes.guess_extension(ct) or '.bin'}"
-    storage.put(orig, raw, ct)                                   # original intacto, acceso solo por API
+    orig = f"{base}/original.jpg"
+    storage.put(orig, safe_original, "image/jpeg")              # JPEG re-guardado sin metadatos EXIF/GPS
     storage.put(f"{base}/web.jpg", _jpeg(img, 1600, 82), "image/jpeg")
     storage.put(f"{base}/thumb.jpg", _jpeg(img, 400, 75), "image/jpeg")
     try:
@@ -175,7 +215,7 @@ async def upload_photo(wid: str, file: UploadFile = File(...), taken_at: str | N
     except ValueError:
         raise HTTPException(422, "Fecha de captura no válida")
     ph = m.Photo(wound_id=wid, assessment_id=assessment_id or None, blob_original=orig, blob_web=f"{base}/web.jpg", blob_thumb=f"{base}/thumb.jpg",
-                 content_type=ct, taken_at=when, width_px=img.width, height_px=img.height, size_bytes=len(raw),
+                 content_type="image/jpeg", taken_at=when, width_px=img.width, height_px=img.height, size_bytes=len(safe_original),
                  has_scale_marker=has_scale_marker, uploaded_by=user["sub"])
     db.add(ph); db.flush(); audit(db, user, "create", "photo", ph.id); db.commit()
     return ph
@@ -204,6 +244,8 @@ def own_photo(db, user, pid):
 
 @r.post("/photos/{pid}/analyses", response_model=s.AnalysisOut, status_code=201)
 def request_analysis(pid: str, bg: BackgroundTasks, assessment_id: str | None = None, db: Session = Depends(get_db), user=Depends(current_user)):
+    if not AI_ENABLED:
+        raise HTTPException(403, "El análisis externo con IA está desactivado en esta prueba piloto")
     ph, w = own_photo(db, user, pid); p = own_patient(db, user, w.patient_id)
     a = db.get(m.Assessment, assessment_id) if assessment_id else db.scalar(
         select(m.Assessment).where(m.Assessment.wound_id == w.id).order_by(m.Assessment.assessed_at.desc()).limit(1))

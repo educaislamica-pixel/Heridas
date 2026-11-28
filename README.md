@@ -1,80 +1,79 @@
-# Asistente clínico de heridas — MVP de pruebas
+# Asistente clínico de heridas — piloto privado
 
-Este repositorio se puede ejecutar localmente **sin Docker**. La configuración preparada para Cloudflare es un punto de partida técnico, no una aplicación clínica lista para producción. Úsala exclusivamente con datos ficticios hasta sustituir el inicio de sesión de desarrollo por autenticación real y completar las medidas de seguridad, privacidad, auditoría, copias de seguridad y revisión regulatoria que correspondan.
+La app puede probarse sin Docker y desplegarse con la web en Cloudflare Workers, manteniendo la API Python en un hosting administrado, PostgreSQL administrado y las imágenes en un bucket privado de Cloudflare R2. El acceso de la app se limita a un único correo y contraseña configurados por el propietario. El análisis externo por IA queda apagado por defecto, tanto en la interfaz como en la API.
 
-## Ejecutar en local sin Docker
+La autorización de los pacientes es necesaria, pero no sustituye tus obligaciones de protección de datos. Antes de usar imágenes reales, verifica la base jurídica, el consentimiento específico para este uso, los plazos de conservación, la ubicación de los servicios y las condiciones de los proveedores según tu contexto profesional. Empieza con pocos casos y revisa que la aplicación no incluya nombres ni otros identificadores innecesarios.
 
-Requisitos: Python 3.11 o posterior y Node.js 20 o posterior.
+## Probar localmente sin Docker
 
-1. Abre una terminal en `apps/api` e instala las dependencias:
+Requisitos: Python 3.11 o posterior y Node.js 20 o posterior. La prueba local usa SQLite y guarda las imágenes en `apps/api/local-photos/`.
+
+1. Genera dos secretos aleatorios distintos para `AUTH_SECRET` y `NEXTAUTH_SECRET`, y un tercero para `API_SHARED_SECRET`. Puedes generarlos con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. El valor `API_SHARED_SECRET` debe ser idéntico en la API y la web; no lo publiques ni lo subas a GitHub.
+
+2. Genera el hash de la contraseña piloto desde `apps/api`:
 
    ```bash
    cd apps/api
-   python -m venv .venv
-   # macOS/Linux
-   source .venv/bin/activate
-   # Windows PowerShell: .venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
+   python make_pilot_hash.py
    ```
 
-2. Configura y arranca la API en esa terminal. SQLite y el almacenamiento de fotos local se usan automáticamente:
+   Escribe una contraseña única de al menos 14 caracteres y guarda el hash que imprime. El script no guarda ni muestra la contraseña. No pongas la contraseña real directamente en el repositorio.
+
+3. Crea y activa un entorno virtual, instala las dependencias y arranca la API. En macOS/Linux:
 
    ```bash
-   # macOS/Linux
-   export ENV=dev
-   export AUTH_SECRET='secreto-local-largo-y-aleatorio'
-   # Windows PowerShell
-   $env:ENV='dev'
-   $env:AUTH_SECRET='secreto-local-largo-y-aleatorio'
-   uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+   python -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   export ENV=pilot
+   export DATABASE_URL='sqlite:///./woundcare.db'
+   export LOCAL_STORAGE='./local-photos'
+   export AI_ENABLED=false
+   export AUTH_SECRET='PEGA_AQUI_EL_SECRETO_API'
+   export API_SHARED_SECRET='PEGA_AQUI_EL_SECRETO_COMPARTIDO'
+   export PILOT_EMAIL='tu-correo@ejemplo.com'
+   export PILOT_PASSWORD_HASH='PEGA_AQUI_EL_HASH'
+   uvicorn app.main:app --host 127.0.0.1 --port 8000
    ```
 
-   La API estará en `http://127.0.0.1:8000`; su comprobación es `http://127.0.0.1:8000/health`. La base de datos `woundcare.db` y las fotos `local-photos/` se crean bajo `apps/api`.
+   En Windows PowerShell, activa el entorno con `.venv\Scripts\Activate.ps1` y asigna las variables como `$env:ENV='pilot'` antes de ejecutar `uvicorn app.main:app --host 127.0.0.1 --port 8000`. La API debe responder en `http://127.0.0.1:8000/health`.
 
-3. En otra terminal, desde `apps/web`, instala dependencias y crea `.env.local` con estos valores:
+4. En otra terminal, crea `apps/web/.env.local` (está excluido de Git) con:
 
    ```dotenv
    API_URL=http://127.0.0.1:8000
+   API_SHARED_SECRET=EL_MISMO_SECRETO_COMPARTIDO_DE_LA_API
    NEXTAUTH_URL=http://localhost:3000
-   NEXTAUTH_SECRET=secreto-largo-para-la-sesion-web
-   AUTH_SECRET=secreto-largo-distinto-para-los-tokens-api
+   NEXTAUTH_SECRET=EL_SECRETO_DE_SESION_WEB
    ```
 
-   Usa secretos aleatorios distintos para `NEXTAUTH_SECRET` y `AUTH_SECRET`; este último debe coincidir con el configurado en la API. En PowerShell, configura las mismas variables antes de arrancar cada proceso. Después:
+   Luego ejecuta:
 
    ```bash
+   cd apps/web
    npm install
    npm run dev
    ```
 
-4. Abre `http://localhost:3000` e inicia sesión con `dev@local`. En modo `ENV=dev`, la API crea un usuario de prueba para cualquier correo que se escriba. **No expongas este modo a Internet ni lo uses con datos reales.**
+5. Abre `http://localhost:3000` e inicia sesión con el correo y la contraseña cuyo hash configuraste. Crea pacientes con códigos no identificativos, registra el consentimiento antes de subir fotos y realiza las valoraciones. La opción de IA no enviará las imágenes a proveedores externos mientras `AI_ENABLED=false`.
 
-## Despliegue preparado para Cloudflare
+## Despliegue privado desde GitHub
 
-La carpeta `apps/web` incluye configuración inicial de OpenNext para empaquetar Next.js como Cloudflare Worker (`wrangler.jsonc`, `open-next.config.ts` y scripts `preview`/`deploy`). La API conserva Python/FastAPI y puede ejecutarse en un hosting Python administrado; la base de datos debe ser PostgreSQL administrado y las fotos pueden usar un bucket R2 privado. No se necesita Docker en tu ordenador.
+El repositorio debe mantenerse privado. El flujo completo no es solo Pages: la web Next.js usa Workers/OpenNext, pero FastAPI sigue siendo una API Python que necesita un servicio de ejecución y una base de datos persistente. La web ya incluye la configuración inicial de OpenNext (`apps/web/wrangler.jsonc`, `open-next.config.ts`) y se comprobó que genera el Worker y arranca el preview local. Cloudflare recomienda OpenNext como ruta de mantenimiento para apps Next.js existentes; su guía actual también recomienda evaluar vinext para aplicaciones nuevas. [OpenNext en Cloudflare](https://developers.cloudflare.com/workers/framework-guides/web-apps/opennext/) [Next.js en Cloudflare](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)
 
-La documentación actual de Cloudflare ofrece OpenNext como ruta para mantener una app Next.js existente, aunque recomienda evaluar vinext para proyectos nuevos. La compatibilidad concreta debe comprobarse con este proyecto y sus dependencias antes de publicar. [Guía de OpenNext para Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/opennext/) [Guía actual de Next.js en Cloudflare](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)
+1. Sube el proyecto a un repositorio privado de GitHub. No incluyas `.env.local`, contraseñas, hashes de contraseña, claves de R2, base de datos ni fotos.
+2. Despliega `apps/api` como servicio Python en un proveedor administrado. En Render, por ejemplo, configura la raíz del servicio como `apps/api`, el comando de instalación como `pip install -r requirements.txt` y el de inicio como `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Añade PostgreSQL administrado y define su URL como `DATABASE_URL`. [Guía de FastAPI en Render](https://render.com/docs/deploy-fastapi)
+3. En la API configura `ENV=pilot`, `AUTH_SECRET`, `API_SHARED_SECRET`, `PILOT_EMAIL`, `PILOT_PASSWORD_HASH`, `AI_ENABLED=false` y `DATABASE_URL`. `API_SHARED_SECRET` debe ser un valor aleatorio largo que también configurarás como secreto en Cloudflare Workers. Mantén `/health` disponible para health checks. La API devuelve 403 a las rutas `/api/v1/` si no recibe la clave interna correcta y oculta la documentación OpenAPI fuera de `ENV=dev`.
+4. Crea un bucket R2 privado. Configura en la API `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`. La integración usa el API compatible con S3 y boto3. No habilites acceso público al bucket. [Guía boto3 para R2](https://developers.cloudflare.com/r2/examples/aws/boto3/)
+5. En Cloudflare, crea un **Worker conectado a Git** mediante Workers Builds; no crees un proyecto de Pages estático. En `Settings > Build`, configura la raíz como `apps/web` si esa carpeta cuelga directamente de la raíz de GitHub (o la ruta completa, por ejemplo `woundcare/apps/web`, si subiste la carpeta contenedora). Deja vacío el campo **Build command** y usa `npm run deploy` como **Deploy command**: ese script ejecuta OpenNext build y después publica `.open-next/worker.js`. No uses `wrangler pages deploy`, `next export` ni una carpeta de salida estática. Configura los secrets/variables de runtime del Worker: `API_URL` con la URL HTTPS de la API, `API_SHARED_SECRET`, `NEXTAUTH_URL` con la URL pública del Worker y `NEXTAUTH_SECRET` con un secreto web diferente al secreto de la API. Los secretos de runtime no son lo mismo que las variables disponibles solo durante el build. La guía de Workers Builds permite omitir el build command y personalizar el deploy command; [configuración de Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+6. Antes de utilizar datos reales, comprueba que: una sesión cerrada no ve páginas ni fotos; un intento directo a `/api/v1/` sin la clave interna da 403; un correo o contraseña incorrectos no entra; la API y la web usan HTTPS; el bucket R2 no es público; y `AI_ENABLED` sigue en `false`. Añade además una política Cloudflare Access que limite el Worker a tu identidad si tu configuración de dominio/Access lo permite. No compartas el enlace ni credenciales.
 
-Para un despliegue posterior, la secuencia prevista es:
+Los servicios cloud pueden tener coste y el plan gratuito puede tener límites o suspender servicios inactivos. No se han creado recursos en tus cuentas ni se ha realizado un despliegue por ti.
 
-1. Publicar el repositorio privado en GitHub.
-2. Desplegar `apps/api` como servicio Python con comando `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, y conectar PostgreSQL mediante `DATABASE_URL`. La API normaliza URLs `postgres://`/`postgresql://` al driver psycopg. Render documenta este tipo de despliegue FastAPI sin que tengas que administrar contenedores. [Guía de FastAPI en Render](https://render.com/docs/deploy-fastapi)
-3. Crear un bucket R2 **privado** y una clave S3 de alcance mínimo. Configurar en el entorno de la API `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`. Esta integración usa boto3 contra la API compatible con S3 de R2. [Guía de boto3 para R2](https://developers.cloudflare.com/r2/examples/aws/boto3/)
-4. Configurar los secretos `API_URL`, `NEXTAUTH_URL` y `NEXTAUTH_SECRET` en Cloudflare Workers, y `AUTH_SECRET` en la API. `API_URL` apunta a la URL HTTPS de la API. Usa secretos aleatorios; el secreto de sesión web y el secreto que firma tokens API son independientes.
-5. Ejecutar `npm run preview` desde `apps/web` y probar el flujo completo con datos ficticios antes de cualquier publicación.
+## Alcance y límites
 
-No he dejado configurado un despliegue automático ni he creado recursos en cuentas externas. Los servicios administrados y el almacenamiento pueden tener costes según el proveedor y el plan.
+La contraseña se verifica en la API contra un hash PBKDF2-SHA256; el repositorio no contiene una cuenta ni una contraseña predeterminadas. Se aplican ocho intentos fallidos por IP/correo en una ventana de diez minutos en el proceso API, y la clave interna limita las rutas privadas al Worker. Para una sola persona esto sirve como barrera inicial, pero no sustituye una protección anti-abuso gestionada, una política de acceso en el perímetro, ni una revisión de seguridad independiente.
 
-## Bloqueo de seguridad que impide usarlo aún en producción
+La API crea las tablas automáticamente al arrancar. El proyecto aún no incorpora migraciones ni un procedimiento probado de copias de seguridad/restauración. Antes de usarlo de forma continuada, configura backups automáticos de PostgreSQL y R2, prueba la restauración y define cómo eliminar un paciente, sus fotos y sus informes. Usa identificadores como `P-001` en vez de nombres; retirar el nombre no convierte por sí solo una fotografía o un expediente clínico en anónimo.
 
-El login actual llama al endpoint `/auth/dev-login`, que solo responde si `ENV=dev`; cualquiera que conozca o adivine un correo puede obtener una sesión de desarrollo. En otro entorno el endpoint se desactiva, pero **la aplicación todavía no dispone de un método de login de producción**, así que simplemente desplegar la web y la API no crea un acceso seguro ni funcional. Antes de habilitar el despliegue para usuarios hay que integrar un proveedor de identidad real, retirar el login de desarrollo de producción y probar autorización, aislamiento entre usuarios, recuperación de cuenta y registro de auditoría.
-
-El código también crea tablas automáticamente al arrancar y no tiene un flujo de migraciones operativas ni un procedimiento de backups/restauración comprobado. Las fotos e información de salud son datos especialmente sensibles. Hasta resolver esos puntos y revisar consentimiento, retención, residencia de datos, contratos de tratamiento y normativa aplicable, usa exclusivamente pacientes y fotografías ficticios.
-
-## Almacenamiento de fotos
-
-En local, los archivos se guardan en `apps/api/local-photos/`. Para R2, configura todas las variables `R2_*` indicadas arriba. Si no se configura R2 ni `AZURE_STORAGE_CONNECTION_STRING`, el almacenamiento es local y efímero en muchos servicios cloud; no despliegues así esperando persistencia.
-
-## Lo que se mantiene
-
-Se conserva el stack y el modelo de datos originales: Next.js, NextAuth, FastAPI, SQLAlchemy, PostgreSQL cuando se configura y generación de PDF en Python. Se añade SQLite solo como valor predeterminado cómodo para pruebas locales, soporte opcional para Cloudflare R2 y la configuración de empaquetado de Cloudflare Workers.
+El análisis IA está bloqueado por defecto en servidor y no aparece como acción disponible en la interfaz. Si más adelante se decide activarlo con `AI_ENABLED=true`, primero revisa el proveedor, su región, contrato de tratamiento y qué imagen/datos recibe. La IA nunca sustituye la valoración clínica profesional.

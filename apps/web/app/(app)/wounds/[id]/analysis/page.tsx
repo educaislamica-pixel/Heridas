@@ -36,7 +36,7 @@ export default async function Analysis({ params, searchParams }: { params: Promi
   const { id } = await params; const sp = await searchParams;
   const w = await api<{ patient_id: string; location: string; wound_type: string }>(`/wounds/${id}`);
   const photos = await api<{ id: string; taken_at: string }[]>(`/wounds/${id}/photos`);
-  const header = <div><h1 className="text-2xl font-bold">Análisis con IA</h1><p className="text-sm text-gray-600">{woundType[w.wound_type]} · {w.location}</p></div>;
+  const header = <div><h1 className="text-2xl font-bold">Análisis de la herida</h1><p className="text-sm text-gray-600">{woundType[w.wound_type]} · {w.location}</p></div>;
   if (photos.length === 0) return <div className="space-y-4">{header}<p className="text-sm">Necesitas al menos una fotografía. <Link className="font-semibold underline" href={`/wounds/${id}/photo`}>Añadir fotografía</Link></p></div>;
   const photo = photos.find((p) => p.id === sp.photo) ?? photos[photos.length - 1];
   const list = await api<An[]>(`/photos/${photo.id}/analyses`);
@@ -55,9 +55,7 @@ export default async function Analysis({ params, searchParams }: { params: Promi
         <div className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/api/photos/${photo.id}?variant=web`} alt="Fotografía seleccionada" className="w-full rounded-lg border border-line" />
-          <form action={request}><input type="hidden" name="wid" value={id} /><input type="hidden" name="photo" value={photo.id} />
-            <button className="btn w-full" disabled={!!pending}>{an ? "Solicitar un nuevo análisis" : "Analizar con IA"}</button></form>
-          <p className="text-xs text-gray-600">Se usa la última valoración de la herida. No se envía el nombre del paciente ni las observaciones libres.</p>
+          <p className="rounded-lg border border-line bg-white p-3 text-sm text-gray-700">El análisis externo con IA está desactivado en este piloto. Las imágenes no se envían a un proveedor de IA.</p>
         </div>
         <div className="space-y-4">
           {!an && <p className="text-sm text-gray-600">Esta fotografía aún no tiene análisis.</p>}
