@@ -1,8 +1,0 @@
-@tailwind base; @tailwind components; @tailwind utilities;
-@layer components {
-  .field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand; }
-  .btn { @apply inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
-  .btn-ghost { @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-mist; }
-  .chip { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-}
-body { @apply bg-mist text-ink; }
