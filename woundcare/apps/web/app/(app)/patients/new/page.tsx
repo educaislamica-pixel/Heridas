@@ -15,7 +15,7 @@ export default function NewPatient() {
   return (
     <form action={create} className="max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">Crear paciente</h1>
-      <label className="block text-sm font-semibold">Nombre completo<input name="full_name" required className="field mt-1" /></label>
+      <label className="block text-sm font-semibold">Código o iniciales del paciente (no uses el nombre real)<input name="full_name" required placeholder="P-001" className="field mt-1" /></label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-semibold">Fecha de nacimiento<input type="date" name="birth_date" required className="field mt-1" /></label>
         <label className="block text-sm font-semibold">Sexo<select name="sex" className="field mt-1"><option value="female">Mujer</option><option value="male">Hombre</option><option value="other">Otro</option><option value="unknown">No indicado</option></select></label>

@@ -10,12 +10,12 @@ export default async function Patients({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Pacientes</h1><Link href="/patients/new" className="btn">Crear paciente</Link></div>
       <form className="flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Buscar por nombre" className="field max-w-xs" />
+        <input name="q" defaultValue={q} placeholder="Buscar por código" className="field max-w-xs" />
         <select name="sex" defaultValue={sx} className="field max-w-[10rem]"><option value="">Todos</option>{Object.entries(sex).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <button className="btn-ghost">Buscar</button>
       </form>
       <div className="overflow-x-auto rounded-lg border border-line bg-white"><table className="w-full text-left text-sm">
-        <thead className="bg-mist text-gray-600"><tr><th className="p-3">Nombre</th><th className="p-3">Edad</th><th className="p-3">Sexo</th><th className="p-3">Diagnóstico principal</th><th className="p-3">Fecha alta</th><th className="p-3">Heridas activas</th></tr></thead>
+        <thead className="bg-mist text-gray-600"><tr><th className="p-3">Paciente</th><th className="p-3">Edad</th><th className="p-3">Sexo</th><th className="p-3">Diagnóstico principal</th><th className="p-3">Fecha alta</th><th className="p-3">Heridas activas</th></tr></thead>
         <tbody>{rows.map((p) => (
           <tr key={p.id} className="border-t border-line">
             <td className="p-3"><Link className="font-semibold text-brand-dark" href={`/patients/${p.id}`}>{p.full_name}</Link></td>

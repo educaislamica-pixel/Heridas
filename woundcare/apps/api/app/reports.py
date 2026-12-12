@@ -60,7 +60,7 @@ def build(patient, wound, author, assessments, photos, analyses, period) -> byte
     f = [Paragraph("Informe de seguimiento de herida", H1),
          Paragraph(f"Generado el {fd(today)} por {T(author)} · Periodo: {T(per)}", S), Spacer(1, 6), Paragraph("Datos del paciente", H2)]
     P = lambda x: Paragraph(T(x), N)
-    f.append(tbl([[P("Nombre"), P(patient.full_name), P("Edad / sexo"), P(f"{age} años · {SEX.get(patient.sex, '-')}")],
+    f.append(tbl([[P("Paciente"), P(patient.full_name), P("Edad / sexo"), P(f"{age} años · {SEX.get(patient.sex, '-')}")],
                   [P("Diagnóstico principal"), P(patient.main_diagnosis), P("Fecha de alta"), P(fd(patient.admission_date))],
                   [P("Comorbilidades"), P(", ".join(patient.comorbidities) or "-"), P("Alergias"), P(", ".join(patient.allergies) or "-")],
                   [P("Antecedentes"), P(patient.relevant_history), "", ""]], [3.2 * cm, 6 * cm, 2.8 * cm, 5 * cm], head=False))

@@ -36,16 +36,6 @@ def a_out(a):
     o.needs_review = review_flag(a)
     return o
 
-@r.post("/auth/dev-login")  # solo desarrollo; en producción lo emite NextAuth
-def dev_login(email: str = "dev@local", db: Session = Depends(get_db)):
-    if ENV != "dev":
-        raise HTTPException(404)
-    u = db.scalar(select(m.User).where(m.User.email == email))
-    if not u:
-        u = m.User(email=email, full_name="Usuario dev", role="nurse")
-        db.add(u); db.commit()
-    return {"access_token": make_token(u.id, u.role)}
-
 @r.post("/auth/pilot-login")
 def pilot_login(payload: dict = Body(...), request: Request = None, db: Session = Depends(get_db)):
     email = str(payload.get("email", "")).strip().lower()
